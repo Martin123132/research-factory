@@ -3,14 +3,15 @@
 Dependency upgrades create successors; they never rewrite a research round's
 dependency commitment or transfer its results.
 
-| Profile | Use | Brotli | Cryptography |
-| --- | --- | --- | --- |
-| `wb001-pilot-001-v1` | Retained historical pilot; original `factory/requirements.lock` | 1.2.0 | 50.0.0 |
-| `engine-v1` | Retained historical maintenance | 1.2.0 | 50.0.2 |
-| `wb001-pilot-002-v1` | Current patched pilot and construction fixture execution | 1.2.1 | 50.0.0 |
-| `engine-v2` | Current maintenance and discovery | 1.2.1 | 50.0.2 |
+| Profile | Use | Brotli | Cryptography | Zstandard |
+| --- | --- | --- | --- | --- |
+| `wb001-pilot-001-v1` | Retained historical pilot; original `factory/requirements.lock` | 1.2.0 | 50.0.0 | 0.25.0 |
+| `engine-v1` | Retained historical maintenance | 1.2.0 | 50.0.2 | 0.25.0 |
+| `wb001-pilot-002-v1` | Current patched pilot and construction fixture execution | 1.2.1 | 50.0.0 | 0.25.0 |
+| `engine-v2` | Retained historical maintenance | 1.2.1 | 50.0.2 | 0.25.0 |
+| `engine-v3` | Current maintenance and discovery | 1.2.1 | 51.0.1 | 0.26.0 |
 
-The original lock, both historical manifests, `WB001-PILOT-001`, its frozen
+The original lock, historical manifests, `WB001-PILOT-001`, its frozen
 software, reference results, contracts and scientific gates remain unchanged.
 Historical Brotli 1.2.0 has a known audit finding. These profiles remain
 registered for historical verification; normal CI no longer installs or executes
@@ -31,11 +32,11 @@ From the repository root in PowerShell:
 python -m venv factory/state/environments/pilot-002/.venv
 factory/state/environments/pilot-002/.venv/Scripts/python.exe -m pip install -r factory/environments/versions/wb001-pilot-002-v1/requirements.lock
 
-python -m venv factory/state/environments/engine-v2/.venv
-factory/state/environments/engine-v2/.venv/Scripts/python.exe -m pip install -r factory/environments/versions/engine-v2/requirements.lock
+python -m venv factory/state/environments/engine-v3/.venv
+factory/state/environments/engine-v3/.venv/Scripts/python.exe -m pip install -r factory/environments/versions/engine-v3/requirements.lock
 
 factory/state/environments/pilot-002/.venv/Scripts/python.exe factory/enginectl.py environment check --profile wb001-pilot-002-v1 --json
-factory/state/environments/engine-v2/.venv/Scripts/python.exe factory/enginectl.py environment check --profile engine-v2 --json
+factory/state/environments/engine-v3/.venv/Scripts/python.exe factory/enginectl.py environment check --profile engine-v3 --json
 ```
 
 On Linux/macOS use `bin/python` instead of `Scripts/python.exe`.
@@ -60,15 +61,15 @@ not an OS sandbox or protection against uncooperative concurrent writers.
 
 CI installs and audits both active locks without advisory suppressions. It runs
 the full factory regression suite in the patched pilot, maintenance CLI tests
-in engine-v2, and complete shift/handover tests on Linux and Windows. Historical
+in engine-v3, and complete shift/handover tests on Linux and Windows. Historical
 control-plane test fixtures remain regression examples, not new scientific
 evidence under the historical environment.
 
 ```powershell
-python factory/environments/run_synthetic_drill.py --research-python factory/state/environments/pilot-002/.venv/Scripts/python.exe --engine-python factory/state/environments/engine-v2/.venv/Scripts/python.exe --output factory/state/environment-drill-002
+python factory/environments/run_synthetic_drill.py --research-python factory/state/environments/pilot-002/.venv/Scripts/python.exe --engine-python factory/state/environments/engine-v3/.venv/Scripts/python.exe --output factory/state/environment-drill-003
 ```
 
-This drill compares exact zlib/Brotli public round-trip and deterministic test
+This drill compares exact zlib/Brotli/Zstandard public round-trip and deterministic test
 signature outputs across the two patched environments. Both must reject the
 old profile. Hashed reports are written only to a fresh output directory.
 The public fixture signing key is not an evaluator credential. The drill is
