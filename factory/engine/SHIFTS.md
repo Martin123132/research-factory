@@ -84,6 +84,10 @@ the verified package and links the next report to its predecessor. It never
 executes imported command strings, retries partial output, or changes old
 reports. Changing demo labels **does not prove two distinct humans participated**.
 
+To look across more than one handover, [import them into local factory
+memory](MEMORY.md). You can search the reports and inspect a particular branch
+before deciding which package to resume. Importing never starts another shift.
+
 Clock-out reuses `shift-report-v1.schema.json` and its verifier. Its existing
 `HANGAR_OPERATIONS_ONLY` boundary names non-scientific operations, not a website
 dependency. The local `WO-...` snapshot (`CLAIMED`, revision 0) is an isolated

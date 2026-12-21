@@ -16,7 +16,7 @@ from typing import Any
 import uuid
 
 from control_plane.common import ContractError, canonical_json_bytes, sha256_bytes, sha256_file
-from shift_reports.validate_shift_reports import canonical_report_hash, verify_reports
+from shift_reports.validate_shift_reports import canonical_report_hash, load_validator, verify_reports
 from .environments import LEGACY_PROFILE, RESEARCH_PROFILE, check_runtime, profiles
 from .fixture_packets import FixturePacketController
 from .portable import PortableEvidencePackage, _is_link_like, _load_json_strict
@@ -107,12 +107,12 @@ def inventory(root: Path, *, omit_close: bool = False) -> list[dict]:
 
 
 @contextmanager
-def session_lock(root: Path):
+def session_lock(root: Path, *, label: str = "shift"):
     # OS-owned lock: released on exit/crash, unlike stale PID lock directories.
     # This coordinates cooperative commands on one local filesystem only.
     lock = safe_path(root / ".lock")
-    if not lock.is_file() or lock.read_bytes() != b"0" or lock.stat().st_nlink != 1:
-        raise ContractError("missing or invalid local shift lock")
+    if not lock.is_file() or lock.stat().st_size != 1 or lock.read_bytes() != b"0" or lock.stat().st_nlink != 1:
+        raise ContractError(f"missing or invalid local {label} lock")
     with lock.open("r+b") as stream:
         # Reserve a byte well beyond EOF: Windows rejects a read whose requested
         # buffer overlaps a lock, even if the read would end at EOF first.
@@ -126,7 +126,7 @@ def session_lock(root: Path):
                 import fcntl
                 fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
-            raise ContractError("shift is busy in another process; retry after it stops") from exc
+            raise ContractError(f"{label} is busy in another process; retry after it stops") from exc
         try:
             yield
         finally:
@@ -135,6 +135,16 @@ def session_lock(root: Path):
                 msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
             else:
                 fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+
+
+class _HistoryScan:
+    """One read-only scan shares the same checked local registry and report schema."""
+
+    def __init__(self, factory_root: Path):
+        self.adapters = FixturePacketController(factory_root).adapters
+        self.environments = profiles(factory_root)[1]
+        self.validator = load_validator()
+        self.history = []
 
 
 class ShiftWorkflow:
@@ -198,7 +208,7 @@ class ShiftWorkflow:
         write_new(root / "session.json", session)
         return self.inspect(root)
 
-    def inspect(self, root: Path, *, depth: int = 0) -> dict:
+    def inspect(self, root: Path, *, depth: int = 0, _scan: _HistoryScan | None = None) -> dict:
         if depth >= MAX_HISTORY:
             raise ContractError("handover history exceeds limit")
         root = safe_path(root)
@@ -222,7 +232,7 @@ class ShiftWorkflow:
         timestamp(session["started_at"])
         if not isinstance(session["environment"], dict) or session["environment"].get("environment_id") not in {LEGACY_PROFILE, RESEARCH_PROFILE}:
             raise ContractError("shift environment profile differs")
-        _, registered = profiles(self.factory_root)
+        registered = _scan.environments if _scan else profiles(self.factory_root)[1]
         recorded = session["environment"]
         profile = registered[recorded["environment_id"]]
         if recorded.get("lock_sha256") != profile["lock"]["sha256"] or recorded.get("manifest_sha256") != profile["manifest_sha256"]:
@@ -233,12 +243,12 @@ class ShiftWorkflow:
             if not isinstance(session[key], str) or not re.fullmatch(r"[0-9a-f]{64}", session[key]):
                 raise ContractError("invalid locked work hash")
         row = self.portable.catalogue.resolve(session["workbench"])
-        controller = FixturePacketController(self.factory_root)
-        current = controller.adapters.get(session["workbench"])
+        adapters = _scan.adapters if _scan else FixturePacketController(self.factory_root).adapters
+        current = adapters.get(session["workbench"])
         adapter_match = current is not None and current.adapter_sha256 == session["adapter_sha256"]
         reports = []
         if session["previous_package_sha256"] is not None:
-            prior = self.verify_handover(root / "previous", depth=depth + 1)
+            prior = self.verify_handover(root / "previous", depth=depth + 1, _scan=_scan)
             if prior["package"]["package_sha256"] != session["previous_package_sha256"]:
                 raise ContractError("previous package commitment differs")
             previous_session = prior["shift"]["session"]
@@ -291,7 +301,13 @@ class ShiftWorkflow:
             verify_hash(closing)
             if closing["session_sha256"] != session["sha256"] or closing["run_state"] != run_state:
                 raise ContractError("clock-out binding differs")
-            if closing["files"] != inventory(root, omit_close=True):
+            files = inventory(root, omit_close=True)
+            # Early Windows exports of the retired pilot sorted paths without
+            # regard to case. The sealed original and every file still must match.
+            if closing["files"] != files and not (
+                recorded["environment_id"] == LEGACY_PROFILE
+                and closing["files"] == sorted(files, key=lambda item: item["path"].casefold())
+            ):
                 raise ContractError("closed shift artifacts changed, missing or added")
             report = closing["report"]
             if not isinstance(report, dict):
@@ -307,7 +323,7 @@ class ShiftWorkflow:
                 raise ContractError("clock-out report differs from local shift")
             reports = [*reports, report]
             try:
-                verify_reports(reports)
+                verify_reports(reports, validator=_scan.validator if _scan else None)
             except ValueError as exc:
                 raise ContractError(str(exc)) from exc
             if (root / "run" / "result.json").exists() and timestamp(report["shift"]["endedAt"]) < timestamp(result["finished_at"]):
@@ -430,20 +446,36 @@ class ShiftWorkflow:
             self.verify_handover(output)
             return result
 
-    def verify_handover(self, package: Path, *, depth: int = 0) -> dict:
+    def verified_histories(self, packages: list[Path]) -> dict[Path, list[dict]]:
+        """Verify every chain, returning the original handovers oldest first."""
+        scan = _HistoryScan(self.factory_root)
+        histories = {}
+        for package in packages:
+            scan.history = []
+            try:
+                self.verify_handover(package, _scan=scan)
+            except ContractError as exc:
+                raise ContractError(f"invalid handover {package.name}: {exc}") from exc
+            histories[package] = scan.history
+        return histories
+
+    def verify_handover(self, package: Path, *, depth: int = 0, _scan: _HistoryScan | None = None) -> dict:
         package = safe_path(package)
         inventory(package)
         verification = self.portable.verify(package)
         if verification["evidence_kind"] != "SHIFT_REPORT" or verification["operating_mode"] != "HANGAR_CONSTRUCTION":
             raise ContractError("package is not a construction shift handover")
-        shift = self.inspect(package / "evidence" / "files", depth=depth)
+        shift = self.inspect(package / "evidence" / "files", depth=depth, _scan=_scan)
         envelope = _load_json_strict(package / "package.json")
         if (shift["state"] != "CLOSED" or verification["attempt_id"] != f"shift:{shift['session']['session_id']}"
                 or verification["workbench_code"] != shift["session"]["workbench"]
                 or envelope["accountable_human"]["operator_id"] != shift["session"]["operator"]
                 or envelope["workbench"]["contract_sha256"] != shift["session"]["contract_sha256"]):
             raise ContractError("handover envelope differs from closed shift")
-        return {"package": verification, "shift": shift}
+        result = {"package": verification, "shift": shift}
+        if _scan is not None:
+            _scan.history.append(result)
+        return result
 
 
 def display(view: dict) -> str:

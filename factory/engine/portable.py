@@ -11,6 +11,8 @@ from typing import Any
 
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import SchemaError, ValidationError
+from referencing import Registry
+from referencing.exceptions import Unresolvable
 
 from control_plane.common import (
     ContractError,
@@ -172,6 +174,8 @@ class PortableEvidencePackage:
         except SchemaError as exc:
             raise ContractError(f"portable package schema is invalid: {exc.message}") from exc
         self.validator = Draft202012Validator(self.schema, format_checker=FormatChecker())
+        self._embedded_schema_hash = None
+        self._embedded_validator = None
 
     def _validate(self, document: dict[str, Any]) -> None:
         try:
@@ -387,13 +391,21 @@ class PortableEvidencePackage:
         if sha256_file(contract_schema_path) != workbench["contract_schema_sha256"]:
             raise ContractError("embedded contract schema bytes do not match the package")
         contract = _load_json_strict(contract_path)
-        contract_schema = _load_json_strict(contract_schema_path)
         try:
-            Draft202012Validator.check_schema(contract_schema)
-            Draft202012Validator(
-                contract_schema,
-                format_checker=FormatChecker(),
-            ).validate(contract)
+            # A library scan usually sees identical schema bytes in every
+            # package. Reuse only the validator, never a validation result.
+            if self._embedded_schema_hash != workbench["contract_schema_sha256"]:
+                contract_schema = _load_json_strict(contract_schema_path)
+                Draft202012Validator.check_schema(contract_schema)
+                self._embedded_validator = Draft202012Validator(
+                    contract_schema, format_checker=FormatChecker(),
+                    # Imported schemas must not fetch network resources.
+                    registry=Registry(),
+                )
+                self._embedded_schema_hash = workbench["contract_schema_sha256"]
+            self._embedded_validator.validate(contract)
+        except Unresolvable as exc:
+            raise ContractError("embedded schema reference is not available offline") from exc
         except (SchemaError, ValidationError) as exc:
             raise ContractError(f"embedded workbench contract is invalid: {exc.message}") from exc
         if sha256_bytes(contract_bytes(contract)) != workbench["contract_sha256"]:
