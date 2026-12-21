@@ -94,6 +94,10 @@ For a complete website-independent construction shift, see
 clock in, retain the outcome, and hand over a verifiable package. This does not
 open live research or replace two-person independent reproduction.
 
+To find earlier attempts, blockers and next leads across those handovers,
+use [searchable factory memory](factory/engine/MEMORY.md). The library runs
+offline and keeps a verified copy of each package you choose to import.
+
 ```powershell
 python -m venv factory/state/environments/pilot-002/.venv
 & factory/state/environments/pilot-002/.venv/Scripts/Activate.ps1

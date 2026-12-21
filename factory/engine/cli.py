@@ -43,12 +43,14 @@ from .environments import (
 )
 from .research_runtime import guard_round, prepare_governed
 from .negative_results import search_ledger
+from .memory import ShiftMemory, display as display_memory
 from .portable import EVIDENCE_KINDS, OPERATING_MODES, PortableEvidencePackage
 from .shifts import OUTCOMES as SHIFT_OUTCOMES, ShiftWorkflow, display as display_shift
 
 
 FACTORY_ROOT = Path(__file__).resolve().parents[1]
 LOCAL_COMMANDS = {
+    "memory",
     "shift",
     "environment",
     "doctor",
@@ -125,6 +127,7 @@ Explore and verify the factory (no account, website, network, or AI provider req
   verify                 verify a portable evidence bundle without trusting its author
   packet                 operate an allowlisted known-safe fixture packet adapter
   shift                  clock in, run a safe fixture, clock out and hand over without a website
+  memory                 import and search verified local construction handovers
   negative-results       search retained failed and no-gain experiments read-only
   correction-append      append one closed correction or retraction record
   correction-verify      verify the universal correction ledger and current standings
@@ -196,6 +199,27 @@ def build_local_parser() -> argparse.ArgumentParser:
             action.add_argument("--ended-at", help="honestly recorded UTC finish when filing a report later")
         if name in {"verify", "resume"}:
             action.add_argument("--package", type=Path, required=True)
+
+    memory = sub.add_parser("memory", help="offline construction handover library; no scientific standing")
+    actions = memory.add_subparsers(dest="memory_action", required=True)
+    for name, description in (
+        ("import", "verify and store a copy of one closed shift handover"),
+        ("search", "search verified reports, including earlier shifts"),
+        ("verify", "verify every stored package and compare the complete index"),
+        ("rebuild", "recreate the index from stored handovers"),
+    ):
+        action = actions.add_parser(name, help=description)
+        action.add_argument("--library", type=Path, help="dedicated directory (default: FACTORY_ROOT/state/memory)")
+        action.add_argument("--json", action="store_true")
+        if name == "import":
+            action.add_argument("--package", type=Path, required=True)
+        if name == "search":
+            action.add_argument("--workbench")
+            action.add_argument("--operator", help="exact demo operator label")
+            action.add_argument("--outcome", type=str.upper, choices=SHIFT_OUTCOMES)
+            action.add_argument("--blocker", help="case-insensitive text within a blocker")
+            action.add_argument("--query", help="all words across summaries, blockers, next leads and IDs")
+            action.add_argument("--limit", type=int, default=50, help="newest 1-500 reports (default: 50)")
 
     environment_parser = sub.add_parser("environment", help="versioned dependency profiles; no scientific standing")
     environment_parser.add_argument("action", choices=["list", "check", "rehearse"])
@@ -860,6 +884,22 @@ def _human_dispatch_ticket(value: dict[str, Any]) -> str:
 
 def run_local(args: argparse.Namespace) -> int:
     factory_root = args.factory_root.resolve()
+    if args.command == "memory":
+        try:
+            memory = ShiftMemory(factory_root, args.library or factory_root / "state/memory")
+            if args.memory_action == "import":
+                value = memory.add(args.package)
+            elif args.memory_action == "search":
+                value = memory.search(workbench=args.workbench, operator=args.operator, outcome=args.outcome,
+                                      blocker=args.blocker, query=args.query, limit=args.limit)
+            elif args.memory_action == "verify":
+                value = memory.verify()
+            else:
+                value = memory.rebuild()
+        except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
+            raise ControlPlaneError(f"local memory rejected: {exc}") from exc
+        _json(value) if args.json else print(display_memory(value))
+        return 0
     if args.command == "shift":
         workflow = ShiftWorkflow(factory_root)
         try:

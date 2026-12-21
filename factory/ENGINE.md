@@ -293,6 +293,14 @@ and keeps every scientific/promotion field false. Another operator can inspect
 and resume the verified handover without the Hangar or an AI provider. Different
 demo labels never establish two independent humans.
 
+## Search construction handovers
+
+Use [`enginectl.py memory`](engine/MEMORY.md) to import closed shift packages,
+search across their histories, verify the library or rebuild its index. The
+library is local and separate from the governed `negative-results` ledger.
+Search keeps shared history, distinct attempts and divergent continuations
+traceable to their stored evidence. It never runs a fixture or changes standing.
+
 ## Portable construction packages
 
 The portable package command copies a local evidence file or directory into a

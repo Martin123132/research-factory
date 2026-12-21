@@ -205,8 +205,8 @@ jobs:
           python-version: "3.13"
       - name: Install the patched fixture environment (no website or model)
         run: python -m pip install -r environments/versions/wb001-pilot-002-v1/requirements.lock
-      - name: Test complete engine-only shifts and handovers
-        run: python -m unittest engine.tests.test_shifts -v
+      - name: Test complete engine-only shifts, handovers and searchable memory
+        run: python -m unittest engine.tests.test_shifts engine.tests.test_memory -v
 
   security:
     runs-on: ubuntu-latest
