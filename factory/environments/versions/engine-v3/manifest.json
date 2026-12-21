@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "environment_id": "engine-v3",
+  "role": "ENGINE_MAINTENANCE",
+  "python_minimum": [
+    3,
+    11
+  ],
+  "lock": {
+    "path": "environments/versions/engine-v3/requirements.lock",
+    "sha256": "8f9754bad291ff0cfef9b42c70abc0ed6f079a8a256587423cb9d82d4d675aa9"
+  },
+  "round_binding": null
+}

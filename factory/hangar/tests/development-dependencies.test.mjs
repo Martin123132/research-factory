@@ -78,23 +78,13 @@ function auditFixture() {
   };
 }
 
-test("audit accepts only the documented advisory with verified installed paths", () => {
-  assert.deepEqual(assessAudit(auditFixture(), ["node_modules/braces"]), ["braces", "micromatch"]);
-  assert.throws(() => assessAudit(auditFixture(), []), /Unmitigated/);
-  assert.throws(() => assessAudit({ error: "network unavailable" }, []), /Invalid/);
-  for (const mutate of [
-    (r) => { r.vulnerabilities.braces.via[0].url += "-new"; },
-    (r) => { r.vulnerabilities.braces.nodes.push("node_modules/other/node_modules/braces"); },
-    (r) => { r.vulnerabilities.micromatch.via.push({ name: "micromatch", url: "new-advisory" }); },
-    (r) => { r.vulnerabilities.micromatch.via = ["missing"]; },
-    (r) => { r.vulnerabilities.micromatch.via = ["micromatch"]; },
-    (r) => { r.vulnerabilities.braces.via = []; },
-    (r) => { r.metadata.vulnerabilities.total = 0; },
-  ]) {
-    const report = auditFixture();
-    mutate(report);
-    assert.throws(() => assessAudit(report, ["node_modules/braces"]));
-  }
+test("audit requires zero findings, even for the old braces exception", () => {
+  const clean = { auditReportVersion: 2, metadata: { vulnerabilities: { total: 0 } }, vulnerabilities: {} };
+  assert.doesNotThrow(() => assessAudit(clean));
+  assert.throws(() => assessAudit(auditFixture()), /Dependency advisories: braces, micromatch/);
+  assert.throws(() => assessAudit({ ...clean, error: "network unavailable" }), /Invalid/);
+  assert.throws(() => assessAudit({ ...clean, vulnerabilities: [] }), /Invalid/);
+  assert.throws(() => assessAudit({ ...clean, vulnerabilities: { other: {} } }), /Inconsistent/);
 });
 
 test("patched fflate round-trips compressed ZIP and zlib content", () => {

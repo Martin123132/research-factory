@@ -69,11 +69,16 @@ class ProfileTests(unittest.TestCase):
 
     def test_current_profiles_keep_different_locks_and_no_scientific_standing(self):
         value = env.inspect_profiles(self.root)
-        self.assertEqual("engine-v2", value["current_engine"])
-        self.assertEqual({"50.0.0", "50.0.2"}, {p["pins"]["cryptography"] for p in value["profiles"]})
+        self.assertEqual("engine-v3", value["current_engine"])
         profiles = {p["environment_id"]: p for p in value["profiles"]}
         self.assertEqual("1.2.0", profiles["engine-v1"]["pins"]["brotli"])
         self.assertEqual("1.2.1", profiles["engine-v2"]["pins"]["brotli"])
+        self.assertEqual("50.0.0", profiles[env.RESEARCH_PROFILE]["pins"]["cryptography"])
+        self.assertEqual("0.25.0", profiles[env.RESEARCH_PROFILE]["pins"]["zstandard"])
+        self.assertEqual("50.0.2", profiles["engine-v2"]["pins"]["cryptography"])
+        self.assertEqual("0.25.0", profiles["engine-v2"]["pins"]["zstandard"])
+        self.assertEqual("51.0.1", profiles["engine-v3"]["pins"]["cryptography"])
+        self.assertEqual("0.26.0", profiles["engine-v3"]["pins"]["zstandard"])
         self.assertNotEqual(profiles["engine-v1"]["lock"]["sha256"], profiles["engine-v2"]["lock"]["sha256"])
         self.assertFalse(any(value["boundary"].values()))
 
@@ -176,6 +181,7 @@ class ProfileTests(unittest.TestCase):
         before = {entry["path"]: (ROOT / entry["path"]).read_bytes() for entry in index["profiles"]}
         report = env.rehearse(ROOT, matching[0])
         self.assertTrue(report["fixture"]["round_trip_exact"])
+        self.assertTrue(report["fixture"]["zstandard_round_trip_exact"])
         self.assertTrue(report["fixture"]["signature_verified"])
         self.assertFalse(any(report["boundary"].values()))
         digest = report.pop("report_sha256")

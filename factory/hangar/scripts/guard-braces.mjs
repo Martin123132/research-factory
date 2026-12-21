@@ -13,7 +13,7 @@ const guard = "    // Research Factory local mitigation for GHSA-vfj7-8cjw-p6xm.
 const hash = (source) => createHash("sha256").update(source).digest("hex");
 
 // Only transform the exact published 3.0.3 parser, never an unknown revision.
-// Keep its name, version and MIT licence intact: npm audit must still report it.
+// Keep its name, version and MIT licence intact for dependency auditing.
 export function guardedSource(source, checkOnly = false) {
   if (source.includes(guard) && hash(source.replace(guard, "")) === originalHash) {
     return source;
@@ -48,5 +48,5 @@ export function verifyOrInstallGuards({ checkOnly = true, root = projectRoot } =
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const installed = verifyOrInstallGuards({ checkOnly: process.argv.includes("--check") });
-  console.log(`braces local depth guard: ${installed.length} installed copy/copies verified (upstream advisory remains open)`);
+  console.log(`braces local depth guard: ${installed.length} installed copy/copies verified`);
 }

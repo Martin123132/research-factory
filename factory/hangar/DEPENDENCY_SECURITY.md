@@ -1,10 +1,10 @@
 # Development dependency security
 
-Maintenance record: 2026-10-20. This is infrastructure maintenance, not scientific
-validation or a security certification.
+This is infrastructure maintenance, not scientific validation or a security
+certification. Both the production and full dependency trees are audited in CI.
 
-The previous 15 npm warning entries represented three underlying advisories.
-Production dependencies were already clear. Two published fixes are pinned:
+The original 15 npm warning entries represented three underlying advisories.
+Two published fixes remain pinned:
 
 - `fflate` 0.7.5 replaces 0.7.3, fixing
   [malformed ZIP64 archive handling](https://github.com/advisories/GHSA-px8p-9vwx-vf98).
@@ -14,13 +14,17 @@ Production dependencies were already clear. Two published fixes are pinned:
   [development server CORS issue](https://github.com/advisories/GHSA-67mh-4wv8-2f99).
   Other esbuild consumers retain their own versions.
 
-## Temporary braces mitigation, not an upstream fix
+The Cloudflare Vite plugin and Miniflare pin older `ws` releases. Both use
+scoped overrides to 8.23.1 for [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
+Recheck both dependency paths with `npm ls ws` when upgrading the toolchain
+and retire the overrides once the parent packages ship fixed versions.
 
-[GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm)
-affects `braces` 3.0.3. As of this maintenance record there is no published fixed
-release; the [upstream discussion](https://github.com/micromatch/braces/issues/70)
-is open. Eight affected entries are this one advisory propagating through
-micromatch, fast-glob, Next lint tooling and Vinext's CommonJS tooling.
+## Local braces guard and withdrawn advisory
+
+GitHub withdrew [GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm)
+on 2026-10-23. This accounts for the disappearance of eight related audit
+entries, not a change in the installed `braces` 3.0.3 parser. The local depth
+limit remains a robustness precaution, independent of the audit result.
 
 `scripts/guard-braces.mjs` adds a local parser guard before creating a nested AST
 node. It rejects brace **and parenthesis** nesting beyond 100 with a controlled
@@ -36,12 +40,9 @@ source bytes or a changed version fail closed for manual review. It preserves
 the upstream MIT licence, package identity and version. Only installed
 `node_modules` is patched; no third-party source is vendored or relicensed.
 
-**Raw `npm audit` still reports eight high-severity entries. Do not describe this
-as zero vulnerabilities or an upstream resolution.** `npm run security:audit`
-prints the counts and accepts only this exact advisory after verifying every
-installed parser guard. Any other advisory, unknown dependency chain, malformed
-audit response or missing guard fails the gate. The existing production audit
-remains unchanged. CI runs both gates.
+`npm run security:audit` now requires a successful full npm audit with zero
+findings and verifies every installed guard. There are no advisory exceptions.
+A clean audit reflects the registry's current data, not proof of safety.
 
 ## Installation, checks and retirement
 
@@ -56,7 +57,7 @@ Drizzle schema generation and the old loader's esbuild transform interface.
 Potentially hanging input tests run in bounded child processes.
 
 When upstream publishes a fixed release, review its change, upgrade the lock,
-remove the local parser patch and advisory exception, retain regression tests
-and require an unqualified full npm audit. Do not delete the current guard merely
+remove the local parser patch and retain regression tests.
+Do not delete the current guard merely
 to silence an installer error after a dependency update. Revisit the scoped
 esbuild and fflate overrides when their parents adopt fixed versions themselves.

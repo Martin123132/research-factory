@@ -502,7 +502,7 @@
         },
         {
           "path": ".github/workflows/verify.yml",
-          "sha256": "15ba241e78071369d83d8311a6c4f96d571f0504372a70b7958ae965a851f833",
+          "sha256": "79e9d6737af47c33b0b1ff0dc0c1752b714888d4d131b77e9eda1c4e80f3560e",
           "supports": "Runs the quality verifier and regression tests as a protected repository check."
         }
       ],

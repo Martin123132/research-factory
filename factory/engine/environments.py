@@ -193,6 +193,7 @@ def rehearse(root: Path, identity: str) -> dict[str, Any]:
     report = require_runtime(root, identity)
     import zlib
     import brotli
+    import zstandard
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     # Public known-answer construction fixture, never a production signing key.
@@ -204,10 +205,15 @@ def rehearse(root: Path, identity: str) -> dict[str, Any]:
     brotli_compressed = brotli.compress(payload)
     if brotli.decompress(brotli_compressed) != payload:
         raise EnvironmentProfileError("Brotli synthetic fixture failed exact round-trip")
+    zstd_compressed = zstandard.ZstdCompressor(level=3).compress(payload)
+    if zstandard.ZstdDecompressor().decompress(zstd_compressed) != payload:
+        raise EnvironmentProfileError("Zstandard synthetic fixture failed exact round-trip")
     signature = key.sign(payload)
     key.public_key().verify(signature, payload)
     report["fixture"] = {
-        "fixture_id": "environment-smoke-v2",
+        "fixture_id": "environment-smoke-v3",
+        "zstandard_compressed_sha256": hashlib.sha256(zstd_compressed).hexdigest(),
+        "zstandard_round_trip_exact": True,
         "brotli_compressed_sha256": hashlib.sha256(brotli_compressed).hexdigest(),
         "brotli_round_trip_exact": True,
         "input_sha256": hashlib.sha256(payload).hexdigest(),

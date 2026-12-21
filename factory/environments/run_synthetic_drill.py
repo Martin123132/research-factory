@@ -42,7 +42,7 @@ def main() -> int:
     if args.output.exists():
         parser.error("output already exists; retain previous evidence and use a new directory")
     research = run_report(args.research_python, "wb001-pilot-002-v1")
-    engine = run_report(args.engine_python, "engine-v2")
+    engine = run_report(args.engine_python, "engine-v3")
     if research["lock_sha256"] == engine["lock_sha256"]:
         raise ValueError("transition must retain distinct dependency locks")
     if research["fixture"] != engine["fixture"]:
@@ -59,7 +59,7 @@ def main() -> int:
             raise ValueError("wrong-environment rejection failed")
         rejected_reports[label] = mismatch
     result = {
-        "drill_id": "environment-transition-v2",
+        "drill_id": "environment-transition-v3",
         "fixture_outputs_equal": True,
         "wrong_environment_rejected": True,
         "reports": {"research": research["report_sha256"], "engine": engine["report_sha256"]},
