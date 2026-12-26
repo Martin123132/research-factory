@@ -31,7 +31,7 @@ directly; change their governed source and regenerate them.
 
 ## 3. Install the locked construction tools
 
-The common checks require Python 3.11 or newer, Node.js 22.13 or newer and Git.
+The common checks require Python 3.11 or newer, Node.js 22.19 or newer and Git.
 Create an isolated Python environment so project tools do not change your
 system Python. Some Linux distributions package virtual-environment support
 separately (for example, `python3-venv`).
