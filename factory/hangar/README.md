@@ -76,7 +76,7 @@ flags and report hash on the server. The downloadable contract is
 
 ## Development
 
-Node.js 22.13 or newer is required.
+Node.js 22.19 or newer is required.
 
 ```powershell
 npm.cmd ci
